@@ -10,7 +10,7 @@ import { CustomTouchLayout, DEFAULT_SETTINGS, GameSettings, OverlaySummary } fro
 import { HellboundEngine } from './game/engine';
 
 const SLIDERS: {
-  key: Exclude<keyof GameSettings, 'inv' | 'hudLayout'>;
+  key: Exclude<keyof GameSettings, 'inv' | 'rb' | 'hudLayout'>;
   label: string;
   min: number;
   max: number;
@@ -255,6 +255,15 @@ export default function App() {
                   type="checkbox"
                   checked={Boolean(settings.inv)}
                   onChange={(e) => handleSettingChange('inv', e.target.checked ? 1 : 0)}
+                  className="h-4 w-4 accent-[#d21]"
+                />
+              </label>
+              <label className="mt-2 flex cursor-pointer items-center justify-between gap-2.5 border-t border-[#322] pt-2">
+                <span className="text-[#e5d8c0]">虹色の血 (ドパガキモード)</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.rb)}
+                  onChange={(e) => handleSettingChange('rb', e.target.checked ? 1 : 0)}
                   className="h-4 w-4 accent-[#d21]"
                 />
               </label>

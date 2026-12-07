@@ -21,6 +21,7 @@ export interface GameSettings {
   bgm: number;
   sfx: number;
   inv: number;
+  rb: number;
   q: number;
   hudLayout?: CustomTouchLayout;
 }
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   bgm: 0.8,
   sfx: 1,
   inv: 0,
+  rb: 0,
   q: 1.5,
   hudLayout: {},
 };
@@ -194,6 +196,7 @@ export interface BloodParticle {
   m: THREE.Mesh;
   v: THREE.Vector3;
   on: number;
+  h?: number;
 }
 
 export interface OverlaySummary {

@@ -220,17 +220,15 @@ export class HellboundEngine {
     this.camera.add(this.gun);
 
     const bloodGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
-    const bloodMat = new THREE.MeshBasicMaterial({ color: 0xc81010 });
-    for (let i = 0; i < 120; i++) {
-      const m = new THREE.Mesh(bloodGeo, bloodMat);
+    for (let i = 0; i < 140; i++) {
+      const m = new THREE.Mesh(bloodGeo, new THREE.MeshBasicMaterial({ color: 0xb00808 }));
       m.visible = false;
       this.scene.add(m);
-      this.bp.push({ m, v: new THREE.Vector3(), on: 0 });
+      this.bp.push({ m, v: new THREE.Vector3(), on: 0, h: -1 });
     }
-    const decalGeo = new THREE.CircleGeometry(0.2, 6);
-    const decalMat = new THREE.MeshBasicMaterial({ color: 0x780808 });
-    for (let i = 0; i < 72; i++) {
-      const m = new THREE.Mesh(decalGeo, decalMat);
+    const decalGeo = new THREE.CircleGeometry(0.2, 8);
+    for (let i = 0; i < 90; i++) {
+      const m = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ color: 0x6a0606 }));
       m.rotation.x = -Math.PI / 2;
       m.visible = false;
       this.scene.add(m);
@@ -451,11 +449,21 @@ export class HellboundEngine {
 
   private spawnBlood(x: number, y: number, z: number, n: number) {
     let rem = n;
+    if (this.settings.rb) {
+      rem = Math.min(this.bp.length, Math.ceil(n * 1.6));
+      if (rem >= 40) this.audio.coin();
+    }
     for (const p of this.bp) {
       if (rem <= 0) break;
       if (p.on) continue;
       rem--;
       p.on = 1;
+      p.h = this.settings.rb ? Math.random() : -1;
+      (p.m.material as THREE.MeshBasicMaterial).color.setHSL(
+        p.h >= 0 ? p.h : 0,
+        p.h >= 0 ? 1 : 0.9,
+        p.h >= 0 ? 0.55 : 0.36
+      );
       p.m.visible = true;
       p.m.position.set(x, y, z);
       p.v.set((Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4);
@@ -1482,17 +1490,27 @@ export class HellboundEngine {
       q.x += p.v.x * dt;
       q.y += p.v.y * dt;
       q.z += p.v.z * dt;
-      const h = this.floorHeightAt(q.x, q.z);
       const ix = clamp(q.x | 0, 0, N - 1);
       const iz = clamp(q.z | 0, 0, N - 1);
-      if (this.level.solid[iz * N + ix]) {
+      const ci = iz * N + ix;
+      const h =
+        this.level.hu[ci] > 0 && q.y >= this.level.hu[ci] - 0.15
+          ? this.level.hu[ci]
+          : this.level.hm[ci];
+      if (this.level.solid[ci]) {
         p.v.x = p.v.z = 0;
       }
       if (q.y <= h) {
         p.on = 0;
         p.m.visible = false;
-        if (!this.level.solid[iz * N + ix]) {
+        if (!this.level.solid[ci]) {
           const m = this.dc[this.di++ % this.dc.length];
+          const hue = p.h ?? -1;
+          (m.material as THREE.MeshBasicMaterial).color.setHSL(
+            hue >= 0 ? hue : 0,
+            hue >= 0 ? 1 : 0.88,
+            hue >= 0 ? 0.5 : 0.22
+          );
           m.position.set(q.x, h + 0.02, q.z);
           m.scale.setScalar(0.4 + Math.random() * 0.9);
           m.visible = true;
