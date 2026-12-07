@@ -1,0 +1,289 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX, RotateCcw, Settings, SlidersHorizontal } from 'lucide-react';
+import HudLayoutEditor from './components/HudLayoutEditor';
+import { CustomTouchLayout, DEFAULT_SETTINGS, GameSettings, OverlaySummary } from './game/types';
+import { HellboundEngine } from './game/engine';
+
+const SLIDERS: {
+  key: Exclude<keyof GameSettings, 'inv' | 'hudLayout'>;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}[] = [
+  { key: 'bob', label: '視点の揺れ', min: 0, max: 2, step: 0.05 },
+  { key: 'fov', label: '視野角', min: 60, max: 110, step: 1 },
+  { key: 'sens', label: '操作感度', min: 0.3, max: 2.5, step: 0.05 },
+  { key: 'bgm', label: 'BGM音量', min: 0, max: 1, step: 0.05 },
+  { key: 'sfx', label: '効果音量', min: 0, max: 1, step: 0.05 },
+  { key: 'q', label: '画質', min: 0.5, max: 1.5, step: 0.25 },
+];
+
+export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const hudRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<HellboundEngine | null>(null);
+
+  const [overlay, setOverlay] = useState<OverlaySummary | null>({
+    phase: 'title',
+    kills: 0,
+    totalEnemies: 0,
+    score: 0,
+    timeSec: 0,
+    treasures: 0,
+    totalTreasures: 0,
+  });
+  const [muted, setMuted] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
+  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    const hud = hudRef.current;
+    if (!mount || !hud) return;
+
+    const engine = new HellboundEngine(mount, hud, (summary) => {
+      setOverlay(summary);
+      if (!summary) {
+        setSettingsOpen(false);
+        setLayoutEditorOpen(false);
+      } else if (summary.openSettings) {
+        setSettingsOpen(true);
+      }
+    });
+    engineRef.current = engine;
+    setSettings(engine.getSettings());
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const handleStart = () => {
+    engineRef.current?.startOrResume();
+  };
+
+  const handleRestart = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    engineRef.current?.restart();
+  };
+
+  const handleToggleMute = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!engineRef.current) return;
+    setMuted(engineRef.current.toggleMute());
+  };
+
+  const handleToggleSettings = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSettingsOpen((prev) => !prev);
+  };
+
+  const handleSettingChange = <K extends keyof GameSettings>(
+    key: K,
+    value: GameSettings[K]
+  ) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+    engineRef.current?.updateSetting(key, value);
+  };
+
+  const titleText =
+    overlay?.phase === 'dead'
+      ? 'YOU DIED'
+      : overlay?.phase === 'win'
+        ? 'CLEARED'
+        : 'HELLBOUND';
+
+  const titleColor = overlay?.phase === 'win' ? '#4d4' : '#d21';
+  const buttonLabel =
+    overlay?.phase === 'title'
+      ? 'START'
+      : overlay?.phase === 'pause'
+        ? 'RESUME'
+        : 'RETRY';
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-black text-[#eee]">
+      <div ref={mountRef} className="fixed inset-0 h-full w-full" />
+
+      <canvas
+        ref={hudRef}
+        className="pointer-events-none fixed inset-0 z-[2] h-full w-full"
+      />
+
+      {overlay && (
+        <div
+          role="button"
+          tabIndex={0}
+          onPointerDown={() => engineRef.current?.unlockAudio()}
+          onClick={handleStart}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStart();
+            }
+          }}
+          style={{
+            background: 'radial-gradient(circle, rgba(68,0,0,0.53), rgba(0,0,0,0.93))',
+          }}
+          className="fixed inset-0 z-[5] flex cursor-pointer flex-col items-center justify-center overflow-y-auto p-4 text-center outline-none"
+        >
+          <h1
+            className="hellbound-title m-0 leading-none tracking-[0.06em]"
+            style={{
+              fontSize: 'min(14vw, 102px)',
+              color: titleColor,
+            }}
+          >
+            {titleText}
+          </h1>
+
+          {overlay.phase === 'title' && (
+            <p className="my-2.5 max-w-[560px] font-sans text-[14px] leading-[1.65] text-[#ccb]">
+              赤・青の鍵でボス部屋の扉を開け、司令官を倒せ。行き止まりの部屋に武器が眠っている（Hで回復キット使用）。
+              <br />
+              PC: WASD移動 / マウス視点 / クリック・Space 発砲 / E・F ジャンプ / Shift ダッシュ / 1-7・Q 武器切替 / H 回復 / M ミニマップ
+              <br />
+              スマホ: 左スティック移動 / 右ドラッグ視点 / 発砲・ジャンプ・武器切替・回復ボタン
+            </p>
+          )}
+
+          {overlay.phase === 'pause' && (
+            <p className="my-2 max-w-[540px] font-sans text-[15px] leading-[1.7] text-[#ccb]">
+              ポーズ中
+            </p>
+          )}
+
+          {overlay.phase === 'dead' && (
+            <p className="my-2 max-w-[540px] font-sans text-[15px] leading-[1.7] text-[#ccb]">
+              兵士たちに撃ち倒された…
+              <br />
+              撃破 {overlay.kills} / {overlay.totalEnemies}　SCORE {overlay.score}
+            </p>
+          )}
+
+          {overlay.phase === 'win' && (
+            <p className="my-2 max-w-[540px] font-sans text-[15px] leading-[1.7] text-[#ccb]">
+              ボス撃破！ミッション完了
+              <br />
+              撃破 {overlay.kills}/{overlay.totalEnemies}　クリアタイム{' '}
+              {overlay.timeSec.toFixed(1)} 秒
+              <br />
+              SCORE {overlay.score}　宝 {overlay.treasures}個
+            </p>
+          )}
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-3">
+            <div className="hellbound-btn border-2 border-[#d21] px-9 py-2.5 text-[24px] tracking-[0.2em] text-[#fc8]">
+              {buttonLabel}
+            </div>
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
+            {overlay.phase === 'pause' && (
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="flex cursor-pointer items-center gap-2 border border-[#844] bg-[#1a0a0a] px-3.5 py-2 font-sans text-xs font-semibold tracking-wider text-[#e8c8b0] transition-colors hover:border-[#d21] hover:text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                最初からやり直す
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleSettings}
+              className="flex cursor-pointer items-center gap-1.5 border border-[#776] bg-[#161212] px-4 py-2 font-sans text-xs font-semibold tracking-wider text-[#e5dcc8] transition-colors hover:border-[#fc8] hover:text-white"
+            >
+              <Settings className="h-3.5 w-3.5 text-[#fc8]" />
+              SETTINGS
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="flex cursor-pointer items-center gap-1.5 border border-[#655] bg-[#141010] px-3.5 py-2 font-sans text-xs font-semibold tracking-wider text-[#ccb] transition-colors hover:border-[#fc8] hover:text-white"
+            >
+              {muted ? (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-[#f66]" />
+                  SOUND OFF
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-[#fc8]" />
+                  SOUND ON
+                </>
+              )}
+            </button>
+          </div>
+
+          {settingsOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-3 w-full max-w-[330px] cursor-default border border-[#633] bg-[#000000cc] px-4 py-3 text-left font-sans text-[13px] text-[#ddd]"
+            >
+              {SLIDERS.map((s) => (
+                <label
+                  key={s.key}
+                  className="my-1.5 flex items-center justify-between gap-2.5"
+                >
+                  <span className="min-w-[78px] text-[#e5d8c0]">{s.label}</span>
+                  <input
+                    type="range"
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
+                    value={settings[s.key]}
+                    onChange={(e) => handleSettingChange(s.key, Number(e.target.value))}
+                    className="w-[140px] accent-[#d21]"
+                  />
+                  <span className="w-[36px] text-right font-mono text-xs text-[#fc8]">
+                    {settings[s.key]}
+                  </span>
+                </label>
+              ))}
+              <label className="mt-2 flex cursor-pointer items-center justify-between gap-2.5 border-t border-[#322] pt-2">
+                <span className="text-[#e5d8c0]">Y軸反転</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.inv)}
+                  onChange={(e) => handleSettingChange('inv', e.target.checked ? 1 : 0)}
+                  className="h-4 w-4 accent-[#d21]"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLayoutEditorOpen(true);
+                }}
+                className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 border border-[#854] bg-[#221210] px-3 py-1.5 text-xs font-semibold tracking-wide text-[#fc8] transition-colors hover:border-[#fc8] hover:bg-[#341a16] hover:text-white"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                ボタン配置・サイズ編集
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {layoutEditorOpen && (
+        <HudLayoutEditor
+          initialLayout={settings.hudLayout}
+          onCancel={() => setLayoutEditorOpen(false)}
+          onSave={(nextLayout: CustomTouchLayout) => {
+            handleSettingChange('hudLayout', nextLayout);
+            setLayoutEditorOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

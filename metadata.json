@@ -1,0 +1,6 @@
+{
+  "name": "HELLBOUND 3D",
+  "description": "敵兵を殲滅し、鍵を集めて屋内外の全エリアを制圧する本格3DレトロFPSゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
