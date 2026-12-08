@@ -8,11 +8,13 @@ import {
   AMMO_BOX_AMOUNTS,
   BlastFlashEntity,
   BloodParticle,
+  DEFAULT_KEY_BINDINGS,
   DEFAULT_SETTINGS,
   GamePhase,
   GameSettings,
   GRID_SIZE,
   ItemEntity,
+  KeyBindings,
   MonsterEntity,
   OverlaySummary,
   PlayerState,
@@ -126,6 +128,7 @@ export class HellboundEngine {
   private swapSpin = 0;
   private sprintNow = false;
   private overlayShown = true;
+  private keyCaptureActive = false;
 
   private readonly navVisited = new Int32Array(GRID_SIZE * GRID_SIZE * 2);
   private readonly navParent = new Int32Array(GRID_SIZE * GRID_SIZE * 2);
@@ -179,6 +182,9 @@ export class HellboundEngine {
       const saved = JSON.parse(localStorage.getItem('hb_st') || '{}') as Partial<GameSettings>;
       Object.assign(this.settings, saved);
     } catch {}
+    if (typeof this.settings.touchControls === 'boolean') {
+      this.touchEnabled = this.settings.touchControls;
+    }
 
     this.isSoftwareGl = detectSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
@@ -257,6 +263,22 @@ export class HellboundEngine {
     return { ...this.settings };
   }
 
+  public getTouchEnabled(): boolean {
+    return this.touchEnabled;
+  }
+
+  public setKeyCaptureActive(active: boolean) {
+    this.keyCaptureActive = active;
+  }
+
+  private getKeyBinds(): KeyBindings {
+    return { ...DEFAULT_KEY_BINDINGS, ...(this.settings.keyBinds || {}) };
+  }
+
+  private isKeyBound(kb: KeyBindings, keyName: string): boolean {
+    return Object.values(kb).includes(keyName);
+  }
+
   public updateSetting<K extends keyof GameSettings>(key: K, value: GameSettings[K]) {
     this.settings[key] = value;
     try {
@@ -269,6 +291,9 @@ export class HellboundEngine {
       this.handleResize();
     } else if (key === 'bgm' || key === 'sfx') {
       this.audio.setVolumes(this.settings.bgm, this.settings.sfx);
+    } else if (key === 'touchControls') {
+      this.touchEnabled = Boolean(value);
+      if (this.touchEnabled) this.tc = true;
     }
   }
 
@@ -1166,12 +1191,13 @@ export class HellboundEngine {
     let f = 0;
     let s = 0;
     let tn = 0;
-    if (this.keys.w || this.keys.ArrowUp) f++;
-    if (this.keys.s || this.keys.ArrowDown) f--;
-    if (this.keys.d) s++;
-    if (this.keys.a) s--;
-    if (this.keys.ArrowLeft) tn--;
-    if (this.keys.ArrowRight) tn++;
+    const kb = this.getKeyBinds();
+    if (this.keys[kb.forward] || (!this.isKeyBound(kb, 'ArrowUp') && this.keys.ArrowUp)) f++;
+    if (this.keys[kb.backward] || (!this.isKeyBound(kb, 'ArrowDown') && this.keys.ArrowDown)) f--;
+    if (this.keys[kb.right]) s++;
+    if (this.keys[kb.left]) s--;
+    if (!this.isKeyBound(kb, 'ArrowLeft') && this.keys.ArrowLeft) tn--;
+    if (!this.isKeyBound(kb, 'ArrowRight') && this.keys.ArrowRight) tn++;
 
     const { joyR } = getTouchLayout(
       window.innerWidth,
@@ -1193,7 +1219,7 @@ export class HellboundEngine {
 
     this.player.a += tn * 2.2 * dt;
     this.sprintNow =
-      Boolean(this.keys.Shift && (f || s)) ||
+      Boolean(this.keys[kb.sprint] && (f || s)) ||
       (this.joystick.id !== null && Math.hypot(this.joystick.x, this.joystick.y) > joyR * 0.92);
 
     const l = Math.hypot(f, s) || 1;
@@ -1330,7 +1356,7 @@ export class HellboundEngine {
       }
     }
 
-    if (this.firing || this.keys[' ']) {
+    if (this.firing || this.keys[kb.fire]) {
       this.fire();
     }
 
@@ -1723,12 +1749,14 @@ export class HellboundEngine {
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
+    if (this.keyCaptureActive) return;
     this.audio.unlock();
     const keyName = e.key.length > 1 ? e.key : e.key.toLowerCase();
+    const kb = this.getKeyBinds();
     this.keys[keyName] = true;
-    if (e.key === ' ') e.preventDefault();
-    if (keyName === 'm') this.mm = !this.mm;
-    if (keyName === 'p' || (keyName === 'Escape' && !document.pointerLockElement)) {
+    if (e.key === ' ' || keyName === kb.fire || e.key.startsWith('Arrow')) e.preventDefault();
+    if (keyName === kb.minimap) this.mm = !this.mm;
+    if (keyName === kb.pause || (keyName === 'Escape' && !document.pointerLockElement)) {
       if (this.phase === 'play') {
         this.firing = false;
         this.phase = 'pause';
@@ -1739,13 +1767,15 @@ export class HellboundEngine {
     }
     if (this.phase === 'play') {
       const idx = Number(e.key) - 1;
-      if (idx >= 0 && idx < WEAPONS.length && this.have[idx]) {
+      if (!this.isKeyBound(kb, keyName) && idx >= 0 && idx < WEAPONS.length && this.have[idx]) {
         this.wp = idx;
         this.fireT = 9;
       }
-      if (keyName === 'q') this.nextWeapon();
-      if (keyName === 'h') this.useMed();
-      if (keyName === 'e' || keyName === 'f') this.jump();
+      if (keyName === kb.swap) this.nextWeapon();
+      if (keyName === kb.heal) this.useMed();
+      if (keyName === kb.jump || (!this.isKeyBound(kb, 'f') && kb.jump === 'e' && keyName === 'f')) {
+        this.jump();
+      }
     }
   };
 
@@ -1802,7 +1832,10 @@ export class HellboundEngine {
 
   private handleTouchStart = (e: TouchEvent) => {
     this.audio.unlock();
-    this.touchEnabled = true;
+    if (this.settings.touchControls === undefined) {
+      this.touchEnabled = true;
+    }
+    if (!this.touchEnabled) return;
     if (this.phase !== 'play') return;
     if ((e.target as HTMLElement)?.closest?.('button')) return;
     e.preventDefault();
@@ -1877,7 +1910,7 @@ export class HellboundEngine {
   };
 
   private handleTouchMove = (e: TouchEvent) => {
-    if (this.phase !== 'play') return;
+    if (!this.touchEnabled || this.phase !== 'play') return;
     e.preventDefault();
     const inv = this.settings.inv ? -1 : 1;
     const sens = this.settings.sens;

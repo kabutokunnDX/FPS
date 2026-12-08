@@ -14,6 +14,35 @@ export interface TouchControlOverride {
 
 export type CustomTouchLayout = Partial<Record<TouchControlId, TouchControlOverride>>;
 
+export type KeyBindAction =
+  | 'forward'
+  | 'backward'
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'sprint'
+  | 'fire'
+  | 'swap'
+  | 'heal'
+  | 'minimap'
+  | 'pause';
+
+export type KeyBindings = Record<KeyBindAction, string>;
+
+export const DEFAULT_KEY_BINDINGS: KeyBindings = {
+  forward: 'w',
+  backward: 's',
+  left: 'a',
+  right: 'd',
+  jump: 'e',
+  sprint: 'Shift',
+  fire: ' ',
+  swap: 'q',
+  heal: 'h',
+  minimap: 'm',
+  pause: 'p',
+};
+
 export interface GameSettings {
   bob: number;
   fov: number;
@@ -23,6 +52,8 @@ export interface GameSettings {
   inv: number;
   rb: number;
   q: number;
+  touchControls?: boolean;
+  keyBinds?: Partial<KeyBindings>;
   hudLayout?: CustomTouchLayout;
 }
 
@@ -35,6 +66,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   inv: 0,
   rb: 0,
   q: 1.5,
+  keyBinds: { ...DEFAULT_KEY_BINDINGS },
   hudLayout: {},
 };
 
