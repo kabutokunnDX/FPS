@@ -24,6 +24,8 @@ import {
   OverlaySummary,
 } from './game/types';
 import { HellboundEngine } from './game/engine';
+import { checkVisitorBanned, fetchClientIp, getPersistentDeviceId } from './lib/ipUtils';
+import { logClearRecord, logPageAccess } from './lib/statsTracker';
 
 const SLIDERS: {
   key: Exclude<keyof GameSettings, 'inv' | 'rb' | 'touchControls' | 'keyBinds' | 'hudLayout'>;
@@ -44,7 +46,10 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const hudRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<HellboundEngine | null>(null);
+  const winRecordedForRunRef = useRef(false);
+  const ipBannedRef = useRef(false);
 
+  const [ipBanned, setIpBanned] = useState(false);
   const [overlay, setOverlay] = useState<OverlaySummary | null>({
     phase: 'title',
     kills: 0,
@@ -62,39 +67,97 @@ export default function App() {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
 
   useEffect(() => {
+    let active = true;
+    let initialTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem('hb_st') || '{}') as Partial<GameSettings>;
+      if (typeof saved.touchControls === 'boolean') {
+        initialTouch = saved.touchControls;
+      }
+    } catch {}
+    void logPageAccess(initialTouch).catch(() => {});
+
+    void (async () => {
+      const deviceId = getPersistentDeviceId();
+      const ip = await fetchClientIp();
+      const banned = await checkVisitorBanned(ip, deviceId);
+      if (active && banned) {
+        ipBannedRef.current = true;
+        setIpBanned(true);
+        if (engineRef.current) {
+          engineRef.current.dispose();
+          engineRef.current = null;
+        }
+      }
+    })();
+
     const mount = mountRef.current;
     const hud = hudRef.current;
-    if (!mount || !hud) return;
+    if (!mount || !hud) {
+      return () => {
+        active = false;
+      };
+    }
 
     const engine = new HellboundEngine(mount, hud, (summary) => {
+      if (ipBannedRef.current) return;
       setOverlay(summary);
       if (engineRef.current) {
         setTouchEnabled(engineRef.current.getTouchEnabled());
       }
       if (!summary) {
+        winRecordedForRunRef.current = false;
         setSettingsOpen(false);
         setLayoutEditorOpen(false);
         setKeyConfigOpen(false);
-      } else if (summary.openSettings) {
-        setSettingsOpen(true);
+      } else {
+        if (summary.phase === 'win' && !winRecordedForRunRef.current) {
+          winRecordedForRunRef.current = true;
+          const currentEngine = engineRef.current;
+          const currentSettings = currentEngine?.getSettings();
+          void logClearRecord({
+            timeSec: summary.timeSec,
+            score: summary.score,
+            kills: summary.kills,
+            totalEnemies: summary.totalEnemies,
+            treasures: summary.treasures,
+            totalTreasures: summary.totalTreasures,
+            touchEnabled: currentEngine ? currentEngine.getTouchEnabled() : false,
+            rbMode: Boolean(currentSettings?.rb),
+          }).catch(() => {});
+        }
+        if (summary.openSettings) {
+          setSettingsOpen(true);
+        }
       }
     });
+    if (ipBannedRef.current) {
+      engine.dispose();
+      return () => {
+        active = false;
+      };
+    }
     engineRef.current = engine;
-    setSettings(engine.getSettings());
-    setTouchEnabled(engine.getTouchEnabled());
+    const initSettings = engine.getSettings();
+    const initTouch = engine.getTouchEnabled();
+    setSettings(initSettings);
+    setTouchEnabled(initTouch);
 
     return () => {
+      active = false;
       engine.dispose();
       engineRef.current = null;
     };
   }, []);
 
   const handleStart = () => {
+    if (ipBannedRef.current) return;
     engineRef.current?.startOrResume();
   };
 
   const handleRestart = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (ipBannedRef.current) return;
     engineRef.current?.restart();
   };
 
@@ -138,7 +201,7 @@ export default function App() {
       ? 'YOU DIED'
       : overlay?.phase === 'win'
         ? 'CLEARED'
-        : 'HELLBOUND';
+        : 'DopadopaWarriors';
 
   const titleColor = overlay?.phase === 'win' ? '#4d4' : '#d21';
   const buttonLabel =
@@ -148,8 +211,26 @@ export default function App() {
         ? 'RESUME'
         : 'RETRY';
 
+  if (ipBanned) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#080405] px-6 text-center text-zinc-100">
+        <div className="max-w-md border border-red-900/80 bg-zinc-950/95 p-8 shadow-2xl">
+          <p className="font-mono text-xs uppercase tracking-[0.25em] text-red-500">
+            ACCESS RESTRICTED
+          </p>
+          <h1 className="mt-3 text-2xl font-bold tracking-wide text-white">
+            アクセスが制限されています
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+            現在の接続元からは管理者によってアクセスが制限されているため、このゲームを利用できません。
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black text-[#eee]">
+    <div className="relative h-full w-full touch-none select-none overflow-hidden bg-black text-[#eee]">
       <div ref={mountRef} className="fixed inset-0 h-full w-full" />
 
       <canvas
@@ -176,9 +257,12 @@ export default function App() {
           className="fixed inset-0 z-[5] flex cursor-pointer flex-col items-center justify-center overflow-y-auto p-4 text-center outline-none"
         >
           <h1
-            className="hellbound-title m-0 leading-none tracking-[0.06em]"
+            className="hellbound-title m-0 leading-none tracking-[0.04em]"
             style={{
-              fontSize: 'min(14vw, 102px)',
+              fontSize:
+                overlay?.phase === 'dead' || overlay?.phase === 'win'
+                  ? 'min(14vw, 102px)'
+                  : 'clamp(30px, 8.2vw, 92px)',
               color: titleColor,
             }}
           >

@@ -206,6 +206,15 @@ export interface ConveyorEntity {
   dx: number;
 }
 
+export interface LavaEntity {
+  baseTex: THREE.CanvasTexture;
+  glowTex: THREE.CanvasTexture;
+  glowMat: THREE.MeshBasicMaterial;
+  baseU0: number;
+  glowU0: number;
+  phase: number;
+}
+
 export interface ProjectileEntity {
   m: THREE.Sprite;
   vx: number;

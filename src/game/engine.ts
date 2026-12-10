@@ -1326,6 +1326,14 @@ export class HellboundEngine {
       c.t.offset.x -= c.dx * dt * 0.6;
     }
 
+    for (const lv of this.level.lavas) {
+      lv.baseTex.offset.x = (lv.baseU0 + this.tm * 0.032) % 1;
+      lv.baseTex.offset.y = (this.tm * 0.021) % 1;
+      lv.glowTex.offset.x = (((lv.glowU0 - this.tm * 0.024) % 1) + 1) % 1;
+      lv.glowTex.offset.y = (this.tm * 0.029) % 1;
+      lv.glowMat.opacity = 0.36 + Math.sin(this.tm * 2.1 + lv.phase) * 0.14;
+    }
+
     const ci = (pz * N + px) * 2;
     if (this.player.fh < 0.1 && (this.level.cv[ci] || this.level.cv[ci + 1])) {
       this.moveEntity(
@@ -2025,6 +2033,10 @@ export class HellboundEngine {
 
     this.audio.dispose();
     this.models.dispose();
+    this.level.lavas.forEach((lv) => {
+      lv.baseTex.dispose();
+      lv.glowTex.dispose();
+    });
     this.textures.dispose();
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;

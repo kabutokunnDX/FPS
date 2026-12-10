@@ -1,0 +1,309 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'danieru.hakka@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+        'createdAt',
+        'clientTimestampMs',
+        'dateKey',
+        'hour',
+        'deviceType',
+        'touchEnabled',
+        'viewport',
+        'language',
+        'pagePath',
+        'sessionId'
+      ])
+      && data.keys().hasOnly([
+        'createdAt',
+        'clientTimestampMs',
+        'dateKey',
+        'hour',
+        'deviceType',
+        'touchEnabled',
+        'viewport',
+        'language',
+        'pagePath',
+        'sessionId',
+        'ip',
+        'deviceId'
+      ])
+      && data.createdAt is timestamp
+      && data.clientTimestampMs is number
+      && data.clientTimestampMs >= 1700000000000
+      && data.clientTimestampMs <= 4102444800000
+      && data.dateKey is string
+      && data.dateKey.size() == 10
+      && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && data.hour is number
+      && data.hour >= 0
+      && data.hour <= 23
+      && data.deviceType is string
+      && data.deviceType.size() <= 16
+      && data.deviceType in ['pc', 'mobile']
+      && data.touchEnabled is bool
+      && data.viewport is string
+      && data.viewport.size() >= 3
+      && data.viewport.size() <= 24
+      && data.viewport.matches('^[0-9]{2,5}x[0-9]{2,5}$')
+      && data.language is string
+      && data.language.size() >= 2
+      && data.language.size() <= 24
+      && data.language.matches('^[a-zA-Z0-9_-]+$')
+      && data.pagePath is string
+      && data.pagePath.size() >= 1
+      && data.pagePath.size() <= 64
+      && data.pagePath.matches('^/[a-zA-Z0-9_./-]*$')
+      && data.sessionId is string
+      && data.sessionId.size() >= 8
+      && data.sessionId.size() <= 64
+      && data.sessionId.matches('^[a-zA-Z0-9_-]+$')
+      && (!('ip' in data) || (
+        data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:_-]+$')
+      ))
+      && (!('deviceId' in data) || (
+        data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+      ));
+    }
+
+    function isValidClearRecord(data) {
+      return data.keys().hasAll([
+        'createdAt',
+        'timeSec',
+        'score',
+        'kills',
+        'totalEnemies',
+        'treasures',
+        'totalTreasures',
+        'deviceType',
+        'touchEnabled',
+        'rbMode',
+        'sessionId',
+        'note'
+      ])
+      && data.keys().hasOnly([
+        'createdAt',
+        'timeSec',
+        'score',
+        'kills',
+        'totalEnemies',
+        'treasures',
+        'totalTreasures',
+        'deviceType',
+        'touchEnabled',
+        'rbMode',
+        'sessionId',
+        'ip',
+        'deviceId',
+        'note'
+      ])
+      && data.createdAt is timestamp
+      && data.timeSec is number
+      && data.timeSec > 0
+      && data.timeSec <= 86400
+      && data.score is number
+      && data.score >= 0
+      && data.score <= 10000000
+      && data.kills is number
+      && data.kills >= 0
+      && data.kills <= 1000
+      && data.totalEnemies is number
+      && data.totalEnemies >= 1
+      && data.totalEnemies <= 1000
+      && data.kills <= data.totalEnemies
+      && data.treasures is number
+      && data.treasures >= 0
+      && data.treasures <= 1000
+      && data.totalTreasures is number
+      && data.totalTreasures >= 0
+      && data.totalTreasures <= 1000
+      && data.treasures <= data.totalTreasures
+      && data.deviceType is string
+      && data.deviceType.size() <= 16
+      && data.deviceType in ['pc', 'mobile']
+      && data.touchEnabled is bool
+      && data.rbMode is bool
+      && data.sessionId is string
+      && data.sessionId.size() >= 8
+      && data.sessionId.size() <= 64
+      && data.sessionId.matches('^[a-zA-Z0-9_-]+$')
+      && (!('ip' in data) || (
+        data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:_-]+$')
+      ))
+      && (!('deviceId' in data) || (
+        data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+      ))
+      && data.note is string
+      && data.note.size() <= 120;
+    }
+
+    function isValidBanGate(data) {
+      return data.keys().hasAll(['banned', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['banned', 'updatedAt', 'updatedBy'])
+        && data.banned is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidIpMark(data) {
+      return data.keys().hasAll(['ip', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['ip', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:/*_-]+$')
+        && data.marked is bool
+        && data.label is string
+        && data.label.size() <= 40
+        && data.note is string
+        && data.note.size() <= 200
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidDeviceMark(data) {
+      return data.keys().hasAll(['deviceId', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['deviceId', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+        && data.marked is bool
+        && data.label is string
+        && data.label.size() <= 40
+        && data.note is string
+        && data.note.size() <= 200
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    // --- Collection Rules ---
+    match /accessLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidAccessLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /clearRecords/{recordId} {
+      allow get: if isValidId(recordId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(recordId)
+        && isValidClearRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().note == '';
+      allow update: if isValidId(recordId)
+        && isAdmin()
+        && isValidClearRecord(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['note']);
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /ipBans/{ipKey} {
+      allow get: if isValidId(ipKey) && ipKey != 'ip_unknown';
+      allow list: if isAdmin();
+      allow create, update: if isValidId(ipKey)
+        && ipKey != 'ip_unknown'
+        && isAdmin()
+        && isValidBanGate(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ipKey) && isAdmin();
+    }
+
+    match /ipMarks/{ipKey} {
+      allow get: if isValidId(ipKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(ipKey)
+        && ipKey != 'ip_unknown'
+        && isAdmin()
+        && isValidIpMark(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ipKey) && isAdmin();
+    }
+
+    match /deviceBans/{deviceId} {
+      allow get: if isValidId(deviceId) && deviceId != 'dev_unknown';
+      allow list: if isAdmin();
+      allow create, update: if isValidId(deviceId)
+        && deviceId != 'dev_unknown'
+        && isAdmin()
+        && isValidBanGate(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    match /deviceMarks/{deviceId} {
+      allow get: if isValidId(deviceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(deviceId)
+        && deviceId != 'dev_unknown'
+        && isAdmin()
+        && isValidDeviceMark(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

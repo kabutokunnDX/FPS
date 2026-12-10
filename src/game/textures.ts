@@ -58,6 +58,8 @@ export interface GameTextures {
   ceiling: THREE.CanvasTexture;
   conveyor: THREE.CanvasTexture;
   dirt: THREE.CanvasTexture;
+  lava: THREE.CanvasTexture;
+  lavaGlow: THREE.CanvasTexture;
   glow: THREE.CanvasTexture;
   gunSteel: THREE.Texture;
   gunWood: THREE.Texture;
@@ -160,6 +162,132 @@ export function createGameTextures(maxAnisotropy: number): GameTextures {
     }, maxAnisotropy)
   );
 
+  const buildPeriodicLava = (
+    cells: number,
+    seed: number,
+    isGlowOverlay: boolean
+  ): THREE.CanvasTexture => {
+    const S = 128;
+    const pts: [number, number][] = [];
+    for (let cy = 0; cy < cells; cy++) {
+      for (let cx = 0; cx < cells; cx++) {
+        pts.push([
+          0.18 + hash2d(cx * 17 + seed, cy * 31 + seed * 3) * 0.64,
+          0.18 + hash2d(cx * 29 + seed * 5, cy * 13 + seed * 7) * 0.64,
+        ]);
+      }
+    }
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const ctx = c.getContext('2d')!;
+    const im = ctx.createImageData(S, S);
+    const tau = Math.PI * 2;
+    const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+    for (let j = 0; j < S; j++) {
+      const v = j / S;
+      for (let i = 0; i < S; i++) {
+        const u = i / S;
+        const wu =
+          u +
+          0.048 * Math.sin(tau * (v * 2 + 0.15 * seed)) +
+          0.022 * Math.cos(tau * (u * 3 - v * 2 + 0.4));
+        const wv =
+          v +
+          0.048 * Math.cos(tau * (u * 2 + 0.35 * seed)) +
+          0.022 * Math.sin(tau * (u * 2 + v * 3 + 0.7));
+
+        const gx = (((wu % 1) + 1) % 1) * cells;
+        const gy = (((wv % 1) + 1) % 1) * cells;
+        const ix = Math.floor(gx);
+        const iy = Math.floor(gy);
+
+        let min1 = 99;
+        let min2 = 99;
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = (ix + ox + cells) % cells;
+            const ny = (iy + oy + cells) % cells;
+            const [fx, fy] = pts[ny * cells + nx];
+            const dx = ix + ox + fx - gx;
+            const dy = iy + oy + fy - gy;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < min1) {
+              min2 = min1;
+              min1 = d2;
+            } else if (d2 < min2) {
+              min2 = d2;
+            }
+          }
+        }
+
+        const edge = Math.sqrt(min2) - Math.sqrt(min1);
+        const swirl =
+          0.5 +
+          0.28 * Math.sin(tau * (wu * 2 + wv + 0.2 * seed)) +
+          0.14 * Math.cos(tau * (wu * 3 - wv * 4 + 0.3)) +
+          0.08 * Math.sin(tau * (wu * 5 + wv * 5));
+        const grit = hash2d(i, j) * 0.55 + hash2d(i >> 1, j >> 1) * 0.45;
+
+        const crackW = 0.17 + 0.08 * swirl;
+        const crack = clamp01(1 - edge / crackW);
+        const pool = clamp01((swirl - 0.68) / 0.3) * 0.72;
+        const rim = Math.pow(clamp01(1 - edge / 0.36), 2.1) * 0.38;
+        const heat = clamp01(Math.pow(crack, 1.3) + pool + rim * 0.45);
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        if (isGlowOverlay) {
+          const glowH = clamp01((heat - 0.32) / 0.68);
+          r = glowH * 255;
+          g = Math.pow(glowH, 1.35) * 185;
+          b = Math.pow(glowH, 2.2) * 65;
+        } else if (heat < 0.24) {
+          const t = heat / 0.24;
+          const rock = 28 + grit * 26 + t * 24;
+          r = rock * 1.15 + t * 28;
+          g = rock * 0.38 + t * 6;
+          b = rock * 0.28;
+        } else if (heat < 0.52) {
+          const t = (heat - 0.24) / 0.28;
+          r = 62 + t * 155;
+          g = 18 + t * 28;
+          b = 11 - t * 3;
+        } else if (heat < 0.8) {
+          const t = (heat - 0.52) / 0.28;
+          r = 217 + t * 38;
+          g = 46 + t * 104;
+          b = 8 + t * 12;
+        } else {
+          const t = (heat - 0.8) / 0.2;
+          r = 255;
+          g = 150 + t * 96;
+          b = 20 + t * 145;
+        }
+
+        const idx = (j * S + i) * 4;
+        im.data[idx] = Math.min(255, Math.max(0, r));
+        im.data[idx + 1] = Math.min(255, Math.max(0, g));
+        im.data[idx + 2] = Math.min(255, Math.max(0, b));
+        im.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(im, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = maxAnisotropy;
+    return track(tex);
+  };
+
+  const lava = buildPeriodicLava(6, 3, false);
+  const lavaGlow = buildPeriodicLava(5, 11, true);
+
   // Realistic stippled/knurled matte tactical polymer texture (procedural fallback)
   const gunPolymer = track(
     createCanvasTexture(
@@ -236,6 +364,8 @@ export function createGameTextures(maxAnisotropy: number): GameTextures {
     ceiling,
     conveyor,
     dirt,
+    lava,
+    lavaGlow,
     glow,
     gunSteel,
     gunWood,

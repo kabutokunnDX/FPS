@@ -1,0 +1,365 @@
+{
+  "entities": {
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "Records a single page access event with server timestamp, client IP, persistent device ID, and client environment metadata.",
+      "type": "object",
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the page access."
+        },
+        "clientTimestampMs": {
+          "type": "number",
+          "description": "Client Unix epoch milliseconds when the page loaded."
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "YYYY-MM-DD local date key for grouping."
+        },
+        "hour": {
+          "type": "number",
+          "description": "Local hour of day (0-23)."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["pc", "mobile"],
+          "maxLength": 16,
+          "description": "Device category."
+        },
+        "touchEnabled": {
+          "type": "boolean",
+          "description": "Whether touch controls were enabled."
+        },
+        "viewport": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[0-9]{2,5}x[0-9]{2,5}$",
+          "description": "Viewport size in WxH format."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Browser language tag."
+        },
+        "pagePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^/[a-zA-Z0-9_./-]*$",
+          "description": "Accessed pathname."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Anonymous session ID stored in sessionStorage."
+        },
+        "ip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9.:_-]+$",
+          "description": "Client IP address (or 'unknown' if unavailable)."
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Persistent browser/device identifier stored across IP changes."
+        }
+      },
+      "required": [
+        "createdAt",
+        "clientTimestampMs",
+        "dateKey",
+        "hour",
+        "deviceType",
+        "touchEnabled",
+        "viewport",
+        "language",
+        "pagePath",
+        "sessionId"
+      ]
+    },
+    "ClearRecord": {
+      "title": "ClearRecord",
+      "description": "Records a completed game clear time, score, client IP, persistent device ID, and run summary.",
+      "type": "object",
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the clear was recorded."
+        },
+        "timeSec": {
+          "type": "number",
+          "description": "Elapsed clear time in seconds."
+        },
+        "score": {
+          "type": "number",
+          "description": "Final score."
+        },
+        "kills": {
+          "type": "number",
+          "description": "Number of defeated enemies."
+        },
+        "totalEnemies": {
+          "type": "number",
+          "description": "Total number of enemies in the stage."
+        },
+        "treasures": {
+          "type": "number",
+          "description": "Number of collected treasures."
+        },
+        "totalTreasures": {
+          "type": "number",
+          "description": "Total number of treasures in the stage."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["pc", "mobile"],
+          "maxLength": 16,
+          "description": "Device category."
+        },
+        "touchEnabled": {
+          "type": "boolean",
+          "description": "Whether touch controls were enabled."
+        },
+        "rbMode": {
+          "type": "boolean",
+          "description": "Whether Dopagaki mode was enabled."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Anonymous session ID."
+        },
+        "ip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9.:_-]+$",
+          "description": "Client IP address (or 'unknown' if unavailable)."
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Persistent browser/device identifier."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional admin note for the clear record."
+        }
+      },
+      "required": [
+        "createdAt",
+        "timeSec",
+        "score",
+        "kills",
+        "totalEnemies",
+        "treasures",
+        "totalTreasures",
+        "deviceType",
+        "touchEnabled",
+        "rbMode",
+        "sessionId",
+        "note"
+      ]
+    },
+    "IpBan": {
+      "title": "IpBan",
+      "description": "Publicly readable single-document ban gate keyed by encoded IP or IP prefix key; contains no admin memos or raw IP.",
+      "type": "object",
+      "properties": {
+        "banned": {
+          "type": "boolean",
+          "description": "Whether access from this IP or IP prefix is banned."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ban status was updated."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID of the admin who updated the ban."
+        }
+      },
+      "required": ["banned", "updatedAt", "updatedBy"]
+    },
+    "IpMark": {
+      "title": "IpMark",
+      "description": "Admin-only IP or IP prefix tracking label and investigation memo keyed by encoded IP/prefix key.",
+      "type": "object",
+      "properties": {
+        "ip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9.:/*_-]+$",
+          "description": "Raw IP address or IP prefix pattern being tracked."
+        },
+        "marked": {
+          "type": "boolean",
+          "description": "Whether this IP/prefix is marked/flagged for tracking."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Short tag or label."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Admin tracking memo."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID of the admin who updated the mark."
+        }
+      },
+      "required": ["ip", "marked", "label", "note", "updatedAt", "updatedBy"]
+    },
+    "DeviceBan": {
+      "title": "DeviceBan",
+      "description": "Publicly readable single-document ban gate keyed by persistent deviceId.",
+      "type": "object",
+      "properties": {
+        "banned": {
+          "type": "boolean",
+          "description": "Whether access from this persistent device ID is banned."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ban status was updated."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID of the admin who updated the ban."
+        }
+      },
+      "required": ["banned", "updatedAt", "updatedBy"]
+    },
+    "DeviceMark": {
+      "title": "DeviceMark",
+      "description": "Admin-only device tracking label and investigation memo keyed by persistent deviceId.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Persistent device identifier being tracked."
+        },
+        "marked": {
+          "type": "boolean",
+          "description": "Whether this device is marked/flagged for tracking."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Short tag or label for the device."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Admin tracking memo."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID of the admin who updated the mark."
+        }
+      },
+      "required": ["deviceId", "marked", "label", "note", "updatedAt", "updatedBy"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16,
+          "description": "Administrative role."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 128,
+          "description": "Verified administrator email."
+        }
+      },
+      "required": ["role", "email"]
+    }
+  },
+  "firestore": {
+    "/accessLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AccessLog" },
+      "description": "Append-only game access logs with server timestamps, IP, and persistent deviceId; readable and deletable only by verified admins."
+    },
+    "/clearRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ClearRecord" },
+      "description": "Game clear time records with IP and persistent deviceId; creatable by players on game completion and readable/manageable only by verified admins."
+    },
+    "/ipBans/{ipKey}": {
+      "schema": { "$ref": "#/entities/IpBan" },
+      "description": "Single-doc ban status lookup keyed by encoded IP or IP prefix; single get allowed for ban enforcement, list/writes restricted to verified admins."
+    },
+    "/ipMarks/{ipKey}": {
+      "schema": { "$ref": "#/entities/IpMark" },
+      "description": "Admin-only IP and IP prefix tracking marks, labels, and memos."
+    },
+    "/deviceBans/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceBan" },
+      "description": "Single-doc ban status lookup keyed by persistent deviceId; single get allowed for ban enforcement, list/writes restricted to verified admins."
+    },
+    "/deviceMarks/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceMark" },
+      "description": "Admin-only device tracking marks, labels, and memos."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role documents readable only by the admin user themselves."
+    }
+  }
+}

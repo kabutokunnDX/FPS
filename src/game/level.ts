@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GameTextures } from './textures';
-import { ConveyorEntity, DoorEntity, GRID_SIZE, LiftEntity } from './types';
+import { ConveyorEntity, DoorEntity, GRID_SIZE, LavaEntity, LiftEntity } from './types';
 
 export interface LevelData {
   hm: Float32Array;
@@ -15,6 +15,7 @@ export interface LevelData {
   tps: [number, number, number, number][];
   lifts: LiftEntity[];
   convs: ConveyorEntity[];
+  lavas: LavaEntity[];
   doors: DoorEntity[];
   enemySpawns: [number, number, boolean?, boolean?][];
   itemSpawns: [number, number, string, boolean?][];
@@ -37,6 +38,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
   const outs: [number, number, number, number][] = [];
   const lifts: LiftEntity[] = [];
   const convs: ConveyorEntity[] = [];
+  const lavas: LavaEntity[] = [];
   const tps: [number, number, number, number][] = [];
 
   const room = (a: number, b: number, c: number, d: number) => {
@@ -138,7 +140,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     for (let y = b; y <= d; y++) for (let x = a; x <= c; x++) oa[y * N + x] = 1;
   };
 
-  const jpadMat = new THREE.MeshLambertMaterial({
+  const jpadMat = new THREE.MeshPhongMaterial({
     color: 0x22ddff,
     emissive: 0x1188aa,
   });
@@ -152,9 +154,9 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
 
   const crate = (x: number, y: number) => plat(x, y, x, y, 1);
 
-  const liftMat = new THREE.MeshLambertMaterial({
+  const liftMat = new THREE.MeshPhongMaterial({
     map: textures.walls[2],
-    emissive: 0x184430,
+    emissive: 0x113322,
   });
 
   const lift = (
@@ -182,7 +184,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     t.needsUpdate = true;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshLambertMaterial({ map: t, emissive: 0x333318 })
+      new THREE.MeshPhongMaterial({ map: t, emissive: 0x222211 })
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(a + w / 2, 0.03, b + h / 2);
@@ -197,9 +199,9 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
   };
 
   const slimeMat = new THREE.MeshBasicMaterial({
-    color: 0x44ff66,
+    color: 0x33ee55,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.75,
   });
 
   const slime = (a: number, b: number, c: number, d: number) => {
@@ -569,7 +571,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     for (let i = 0; i < N * N; i++) if (hu[i] > 0) dk.push(i);
     const im = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 0.3, 1),
-      new THREE.MeshLambertMaterial({ map: textures.walls[2], color: 0xb0b4bc }),
+      new THREE.MeshPhongMaterial({ map: textures.walls[2], color: 0x999999 }),
       dk.length || 1
     );
     const o = new THREE.Object3D();
@@ -585,23 +587,59 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     scene.add(im);
   }
 
-  // Lava Realm (Eastern Platforming Sector: x 72..94, y 1..40)
-  const lavaMat = new THREE.MeshBasicMaterial({
-    color: 0xff4a12,
-    transparent: true,
-    opacity: 0.9,
-  });
+  // Lava Realm (Eastern Platforming Sector: x 72..94, y 1..40) with animated 2-layer lava
   const lava = (a: number, b: number, c: number, d: number) => {
     const w = c - a + 1;
     const h = d - b + 1;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lavaMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(a + w / 2, 0.06, b + h / 2);
-    m.name = 'lava';
-    scene.add(m);
+    const baseTex = textures.lava.clone();
+    baseTex.repeat.set(w / 4, h / 4);
+    baseTex.needsUpdate = true;
+    const baseMat = new THREE.MeshBasicMaterial({
+      map: baseTex,
+      color: 0xffece0,
+    });
+    const baseMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), baseMat);
+    baseMesh.rotation.x = -Math.PI / 2;
+    baseMesh.position.set(a + w / 2, 0.055, b + h / 2);
+    baseMesh.name = 'lava';
+    scene.add(baseMesh);
+
+    const glowTex = textures.lavaGlow.clone();
+    glowTex.repeat.set(w / 5.5, h / 5.5);
+    glowTex.needsUpdate = true;
+    const glowMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xff8833,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const glowMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glowMat);
+    glowMesh.rotation.x = -Math.PI / 2;
+    glowMesh.position.set(a + w / 2, 0.072, b + h / 2);
+    glowMesh.name = 'lavaGlow';
+    scene.add(glowMesh);
+
+    const baseU0 = (a / 4) % 1;
+    const glowU0 = (a / 5.5) % 1;
+    baseTex.offset.set(baseU0, 0);
+    glowTex.offset.set(glowU0, 0);
+
+    lavas.push({
+      baseTex,
+      glowTex,
+      glowMat,
+      baseU0,
+      glowU0,
+      phase: lavas.length * 1.7,
+    });
     for (let y = b; y <= d; y++) for (let x = a; x <= c; x++) ac[y * N + x] = 2;
   };
-  const tpadMat = new THREE.MeshLambertMaterial({
+  const tpadMat = new THREE.MeshPhongMaterial({
     color: 0xaa44ff,
     emissive: 0x6622aa,
   });
@@ -688,7 +726,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     }
   }
 
-  // Sky / moon / balanced directional + hemisphere lighting (fast and bright!)
+  // Sky / moon / directional + hemisphere lighting
   const dl0 = new THREE.DirectionalLight(0xaac4ff, 0.75);
   dl0.position.set(5, 10, 3);
   scene.add(dl0);
@@ -696,13 +734,13 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
 
   {
     const starPositions: number[] = [];
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 500; i++) {
       const a = Math.random() * 6.28;
       const b = Math.random() * 1.3 + 0.15;
       starPositions.push(
-        N / 2 + Math.cos(a) * Math.cos(b) * 75,
-        Math.sin(b) * 75,
-        N / 2 + Math.sin(a) * Math.cos(b) * 75
+        N / 2 + Math.cos(a) * Math.cos(b) * 60,
+        Math.sin(b) * 60,
+        N / 2 + Math.sin(a) * Math.cos(b) * 60
       );
     }
     const gm = new THREE.BufferGeometry();
@@ -710,23 +748,24 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     scene.add(
       new THREE.Points(
         gm,
-        new THREE.PointsMaterial({ size: 0.65, fog: false, color: 0xbbccff })
+        new THREE.PointsMaterial({ size: 0.6, fog: false, color: 0xbbccff })
       )
     );
     const moon = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: textures.glow, color: 0xaaccff, fog: false })
     );
-    moon.scale.setScalar(11);
-    moon.position.set(N / 2 + 25, 42, N / 2 - 30);
+    moon.scale.setScalar(10);
+    moon.position.set(N / 2 + 25, 40, N / 2 - 30);
     scene.add(moon);
   }
 
-  // Accent point lights (kept minimal with gentle decay for fast rendering)
   [
-    [0xff6a2a, 1.8, 22, 15, 2.6, 6],
-    [0xff3322, 2.0, 24, 13, 2.6, 22],
-    [0xaa22ff, 2.1, 24, 59, 2.8, 61],
-    [0xff6a1a, 1.8, 22, 84, 4.5, 16],
+    [0xaa22ff, 1.8, 22, 24, 2.8, 40],
+    [0xff6a1a, 1.6, 20, 39, 2.6, 22],
+    [0xff5522, 1.8, 20, 15, 2.6, 6],
+    [0x3366ff, 1.5, 18, 27, 2.4, 5],
+    [0xff2200, 2.0, 24, 13, 2.6, 22],
+    [0x22ff66, 1.4, 16, 29, 2.4, 26],
   ].forEach((l) => {
     const p = new THREE.PointLight(l[0], l[1], l[2], 0.8);
     p.position.set(l[3], l[4], l[5]);
@@ -742,19 +781,19 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
   const wallCells: [number, number][][] = [[], [], [], []];
   const platCells: number[] = [];
   const DC: Record<string, [number, number, number]> = {
-    D: [230, 190, 35],
-    R: [240, 45, 45],
-    B: [55, 115, 255],
-    X: [55, 245, 90],
-    G: [190, 50, 245],
+    D: [210, 170, 20],
+    R: [220, 30, 30],
+    B: [40, 90, 240],
+    X: [40, 230, 70],
+    G: [170, 40, 230],
   };
 
   const doorGeo = new THREE.BoxGeometry(1, 3.2, 1);
-  const doorMaterials: Record<string, THREE.MeshLambertMaterial> = {};
+  const doorMaterials: Record<string, THREE.MeshPhongMaterial> = {};
   for (const [key, rgb] of Object.entries(DC)) {
-    doorMaterials[key] = new THREE.MeshLambertMaterial({
+    doorMaterials[key] = new THREE.MeshPhongMaterial({
       map: textures.getDoorTexture(key, rgb),
-      emissive: 0x1a1a1a,
+      emissive: 0x111111,
     });
   }
 
@@ -782,7 +821,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
         if (hh > 3.25) {
           const lintel = new THREE.Mesh(
             new THREE.BoxGeometry(1, hh - 3.2, 1),
-            new THREE.MeshLambertMaterial({ map: textures.walls[wallKind] })
+            new THREE.MeshPhongMaterial({ map: textures.walls[wallKind] })
           );
           lintel.position.set(x + 0.5, 3.2 + (hh - 3.2) / 2, y + 0.5);
           lintel.name = 'lintel';
@@ -854,7 +893,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     const cells = wallCells[k];
     const im = new THREE.InstancedMesh(
       wallGeo,
-      new THREE.MeshLambertMaterial({ map: textures.walls[k] }),
+      new THREE.MeshPhongMaterial({ map: textures.walls[k] }),
       cells.length
     );
     cells.forEach((p, j) => {
@@ -873,7 +912,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
   {
     const im = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshLambertMaterial({ map: textures.walls[2], color: 0xd0d0d0 }),
+      new THREE.MeshPhongMaterial({ map: textures.walls[2], color: 0xbbbbbb }),
       platCells.length
     );
     platCells.forEach((i, j) => {
@@ -891,7 +930,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
 
   const floorMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(N, N),
-    new THREE.MeshLambertMaterial({ map: textures.floor })
+    new THREE.MeshPhongMaterial({ map: textures.floor })
   );
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.position.set(N / 2, 0, N / 2);
@@ -905,7 +944,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     t.needsUpdate = true;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshLambertMaterial({ map: t })
+      new THREE.MeshPhongMaterial({ map: t })
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(o[0] + w / 2, 0.01, o[1] + h / 2);
@@ -928,7 +967,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     tc.needsUpdate = true;
     const im = new THREE.InstancedMesh(
       g2,
-      new THREE.MeshLambertMaterial({ map: tc }),
+      new THREE.MeshPhongMaterial({ map: tc }),
       ceilPositions.length
     );
     ceilPositions.forEach((p, j) => {
@@ -954,6 +993,7 @@ export function buildLevel(scene: THREE.Scene, textures: GameTextures): LevelDat
     tps,
     lifts,
     convs,
+    lavas,
     doors,
     enemySpawns,
     itemSpawns,
